@@ -2644,8 +2644,14 @@ fn nm() -> usize {
     NM.load(std::sync::atomic::Ordering::Relaxed)
 }
 
-fn main() {
+#[cfg_attr(target_os = "android", bevy::prelude::bevy_main)]
+pub fn main() {
+    #[allow(unused_mut)]
     let mut a: Vec<String> = std::env::args().collect();
+    #[cfg(target_os = "android")]
+    if !android::prepare(&mut a) {
+        return android::no_game();
+    }
     let args = a.clone();
     let mut opt = |flag: &str| {
         a.iter().position(|x| x == flag).map(|i| {
@@ -2732,11 +2738,17 @@ fn main() {
 
     let systems = (keys, console, viewports, mouse, scripted, step, switch, scene, apply_look, follow_floor, bodies, face_view, props, car_mesh, pusher_mesh, taxi_mesh, gun_view, draw, smooth).chain();
     let mut app = App::new();
-    app.add_plugins(DefaultPlugins.set(WindowPlugin {
-            primary_window: Some(Window { title: "Delirium Physics Playroom".into(), resolution: (1600, 900).into(), resize_constraints: WindowResizeConstraints { min_width: 960.0, min_height: 640.0, ..default() }, ..default() }),
-            ..default()
-        }))
-        .add_plugins(EguiPlugin::default())
+    let plugins = DefaultPlugins.set(WindowPlugin {
+        primary_window: Some(Window { title: "Delirium Physics Playroom".into(), resolution: (1600, 900).into(), resize_constraints: WindowResizeConstraints { min_width: 960.0, min_height: 640.0, ..default() }, ..default() }),
+        ..default()
+    });
+    #[cfg(target_os = "android")]
+    app.add_plugins(bevy_mod_openxr::add_xr_plugins(plugins));
+    #[cfg(not(target_os = "android"))]
+    app.add_plugins(plugins);
+    #[cfg(target_os = "android")]
+    vr::plugin(&mut app);
+    app.add_plugins(EguiPlugin::default())
         .insert_resource(bevy::winit::WinitSettings { focused_mode: bevy::winit::UpdateMode::Continuous, unfocused_mode: bevy::winit::UpdateMode::Continuous })
         .insert_resource(ClearColor(Color::srgb(0.78, 0.79, 0.81)))
         .init_gizmo_group::<OursGizmos>()
@@ -2752,6 +2764,11 @@ fn main() {
         .insert_asset(std::path::PathBuf::new(), std::path::Path::new("taxi.glb"), include_bytes!("taxi.glb").as_slice());
     app.run();
 }
+
+#[cfg(target_os = "android")]
+mod android;
+#[cfg(target_os = "android")]
+mod vr;
 
 const GAME_PATH: &str = "game_path.txt";
 
@@ -4093,7 +4110,7 @@ fn mouse(mut sim: NonSendMut<Sim>, mut contexts: EguiContexts, buttons: Res<Butt
             g.pulling |= c.distance(g.press.0) > 5.0;
         }
     }
-    if !buttons.pressed(MouseButton::Left) {
+    if !cfg!(target_os = "android") && !buttons.pressed(MouseButton::Left) {
         if let Some(g) = sim.grab.take().filter(|g| !g.pulling) {
             sim.poke(g.part, g.press.2, g.press.1);
         }
@@ -5563,5 +5580,6 @@ WASD/QE move (Shift fast)  right-drag turn  wheel zoom  Space play/freeze  K kee
 }
 
 // mimalloc: steps ~10% faster alone, ~16% with 28 bodies at once (heap churn of the contact rows).
+#[cfg(not(target_os = "android"))]
 #[global_allocator]
 static ALLOC: mimalloc::MiMalloc = mimalloc::MiMalloc;
