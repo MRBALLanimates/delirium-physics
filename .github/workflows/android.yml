@@ -12,8 +12,12 @@ jobs:
           mkdir -p crates/delirium-room/android-libs/arm64-v8a
           curl -fL -o loader.aar https://repo1.maven.org/maven2/org/khronos/openxr/openxr_loader_for_android/1.1.49/openxr_loader_for_android-1.1.49.aar
           unzip -o -j loader.aar '*arm64-v8a*libopenxr_loader.so' -d crates/delirium-room/android-libs/arm64-v8a
-        - name: Build
+      - name: Build
         run: |
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-32"
           export ANDROID_NDK_ROOT="$ANDROID_NDK_LATEST_HOME"
           cargo apk build -p delirium-room --lib
+      - uses: actions/upload-artifact@v4
+        with:
+          name: delirium-quest
+          path: target/debug/apk/*.apk
